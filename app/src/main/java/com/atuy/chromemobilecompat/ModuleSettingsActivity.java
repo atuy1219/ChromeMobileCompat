@@ -67,7 +67,7 @@ public final class ModuleSettingsActivity extends Activity {
         title.setAccessibilityHeading(true);
         body.addView(title);
         devtools = toggle(body,"スマホでデベロッパーツール",PhoneCompatibility.ENABLE_DEVTOOLS);
-        hold = toggle(body,"Webページの長押しメニューを無効化",PhoneCompatibility.BLOCK_LONG_PRESS);
+        hold = toggle(body,"ページ余白の長押しメニューを無効化",PhoneCompatibility.BLOCK_LONG_PRESS);
         status = new TextView(this);
         status.setPadding(0, dp(12), 0, 0);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
