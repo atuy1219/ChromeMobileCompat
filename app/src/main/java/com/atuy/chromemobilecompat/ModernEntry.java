@@ -51,6 +51,8 @@ public final class ModernEntry extends XposedModule {
                         @Override protected void beforeHookedMethod(MethodHookParam param) {
                             if (!(param.args[0] instanceof Activity activity)
                                     || !TARGET.equals(activity.getPackageName())) return;
+                            ExternalIntentCompatibility.recordActivityCreate(
+                                    activity, param.args.length > 1 && param.args[1] != null);
                             Application app = activity.getApplication();
                             ChromeInitHook.initializeChromeHooks(activity.getClass().getClassLoader(),
                                     activity.getApplicationInfo(), app, "activity-before-create");
