@@ -125,15 +125,23 @@ final class PhoneCompatibility {
         var targets = runtime.resolve(id, PhoneFingerprints::touchContext, hits -> {
             Method create = runtime.method(hits, "create", true);
             Method show = runtime.method(hits, "show", false);
-            if (create.getParameterCount() != 20 || create.getParameterTypes()[15] != int.class
-                    || show.getParameterCount() != 4 || show.getReturnType() != void.class
+            Class<?>[] params = create.getParameterTypes();
+            if (params.length != 20
+                    || params[2] != int.class
+                    || !PhoneFingerprints.GURL.equals(params[5].getName())
+                    || params[15] != int.class
+                    || params[16] != boolean.class
+                    || params[17] != boolean.class
+                    || show.getParameterCount() != 4
+                    || (show.getReturnType() != void.class && show.getReturnType() != boolean.class)
                     || show.getParameterTypes()[0] != create.getReturnType()) {
                 throw new NoSuchMethodException("context menu JNI signatures");
             }
+            TouchContextMenuFilter.resolveEmptyGurlMethod(params[5]);
             if (builderKeys(hits).isEmpty()) throw new NoSuchMethodException("no context menu builders");
             for (String key : builderKeys(hits)) {
-                Method m = runtime.method(hits,key,false);
-                if (m.getParameterCount()!=0 || m.getReturnType()!=List.class)
+                Method m = runtime.method(hits, key, false);
+                if (m.getParameterCount() != 0 || m.getReturnType() != List.class)
                     throw new NoSuchMethodException("context menu builder signature");
             }
         });
@@ -142,9 +150,12 @@ final class PhoneCompatibility {
         Map<Object,Boolean> touch = Collections.synchronizedMap(new WeakHashMap<>());
         var scopes = new ThreadLocal<ArrayDeque<Boolean>>();
         try {
+            Method create = runtime.method(targets, "create", true);
+            Method emptyGurlFactory = TouchContextMenuFilter.resolveEmptyGurlMethod(
+                    create.getParameterTypes()[5]);
             // Leave the JNI entry point intact so Chromium still closes and frees its menu params.
             for (String key : builderKeys(targets)) {
-                handles.add(XposedBridge.hookMethod(runtime.method(targets,key,false),new XC_MethodHook() {
+                handles.add(XposedBridge.hookMethod(runtime.method(targets, key, false), new XC_MethodHook() {
                     @Override protected void beforeHookedMethod(MethodHookParam param) {
                         var stack = scopes.get();
                         if (stack != null && Boolean.TRUE.equals(stack.peek()))
@@ -152,19 +163,18 @@ final class PhoneCompatibility {
                     }
                 }));
             }
-            Method show = runtime.method(targets,"show",false);
-            handles.add(XposedBridge.hookMethod(show,new XC_MethodHook() {
+            Method show = runtime.method(targets, "show", false);
+            handles.add(XposedBridge.hookMethod(show, new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam param) {
                     push(scopes, touch.remove(param.args[0]) != null);
                 }
                 @Override protected void afterHookedMethod(MethodHookParam param) { pop(scopes); }
             }));
-            handles.add(XposedBridge.hookMethod(runtime.method(targets,"create",true),new XC_MethodHook() {
+            handles.add(XposedBridge.hookMethod(create, new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     Object params = param.getResult();
-                    Object source = param.args[15];
-                    if (params != null && (Integer.valueOf(PhoneFingerprints.LONG_PRESS).equals(source)
-                            || Integer.valueOf(PhoneFingerprints.LONG_TAP).equals(source))) {
+                    if (param.getThrowable() == null && params != null
+                            && TouchContextMenuFilter.shouldSuppress(param.args, emptyGurlFactory)) {
                         touch.put(params, Boolean.TRUE);
                     }
                 }

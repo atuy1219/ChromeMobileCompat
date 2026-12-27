@@ -12,15 +12,18 @@ import org.luckypray.dexkit.query.matchers.MethodMatcher;
 
 final class PhoneFingerprints {
     static final String DEVTOOLS = "DevTools";
-    static final String CONTEXT = "長押しメニュー";
+    static final String CONTEXT = "余白の長押しメニュー";
     static final String PARAMS = "org.chromium.components.embedder_support.contextmenu.ContextMenuParams";
     static final String HELPER = "org.chromium.chrome.browser.contextmenu.ContextMenuHelper";
     static final String WEB_CONTENTS = "org.chromium.content_public.browser.WebContents";
     static final String PROFILE = "org.chromium.chrome.browser.profiles.Profile";
     static final String TABLET = "org.chromium.ui.base.DeviceFormFactor";
     static final String ACTIVITY = "android.app.Activity", ANDROID_CONTEXT = "android.content.Context";
+    static final String GURL = "org.chromium.url.GURL";
     static final String MENU_ACTION = "MobileMenuDevTools";
-    static final int LONG_PRESS = 5, LONG_TAP = 6; // ui/base/mojom/menu_source_type.mojom, not a resource ID.
+    static final int MEDIA_TYPE_NONE = TouchContextMenuFilter.MEDIA_TYPE_NONE;
+    static final int LONG_PRESS = TouchContextMenuFilter.LONG_PRESS;
+    static final int LONG_TAP = TouchContextMenuFilter.LONG_TAP;
 
     private PhoneFingerprints() {}
 
@@ -63,16 +66,17 @@ final class PhoneFingerprints {
         var create = PatchFingerprints.methods(bridge, MethodMatcher.create().declaredClass(PARAMS)
                 .name("create").returnType(PARAMS).paramTypes("org.jni_zero.JniUniquePtr",
                         "org.chromium.ui.listmenu.MenuModelBridge", "int", "int",
-                        "org.chromium.url.GURL", "org.chromium.url.GURL", "java.lang.String",
-                        "org.chromium.url.GURL", "org.chromium.url.GURL", "java.lang.String",
-                        "org.chromium.url.GURL", "int", "boolean", "int", "int", "int",
+                        GURL, GURL, "java.lang.String",
+                        GURL, GURL, "java.lang.String",
+                        GURL, "int", "boolean", "int", "int", "int",
                         "boolean", "boolean", "org.chromium.content_public.browser.AdditionalNavigationParams",
                         "boolean")).stream().filter(m -> Modifier.isStatic(m.getModifiers()))
                 .collect(Collectors.toList());
         var show = PatchFingerprints.methods(bridge, MethodMatcher.create().declaredClass(HELPER)
-                .name("showContextMenu").returnType("void").paramTypes(PARAMS,
+                .name("showContextMenu").paramTypes(PARAMS,
                         "org.chromium.content_public.browser.RenderFrameHost", "android.view.View", "float"))
-                .stream().filter(m -> !Modifier.isStatic(m.getModifiers()))
+                .stream().filter(m -> !Modifier.isStatic(m.getModifiers())
+                        && ("void".equals(m.getReturnTypeName()) || "boolean".equals(m.getReturnTypeName())))
                 .collect(Collectors.toList());
         if (create.size() != 1 || show.size() != 1)
             return new PatchFingerprints.Result(Math.max(create.size(),show.size()) > 1 ? 2 : 0,
