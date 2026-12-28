@@ -47,6 +47,9 @@ jobs:
       - name: Verify empty-space touch context menu filter
         run: python3 tools/test_touch_context_menu_filter.py
 
+      - name: Verify Omnibox fallback layout positioning
+        run: python3 tools/test_omnibox_fallback_layout.py
+
       - name: Build signed release APK
         run: gradle :app:assembleRelease --stacktrace
 
