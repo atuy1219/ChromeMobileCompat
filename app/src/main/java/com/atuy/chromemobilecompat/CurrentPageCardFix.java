@@ -82,9 +82,10 @@ final class CurrentPageCardFix {
         ViewGroup clipboardCard;
         LinearLayout mostVisited;
         ImageView pageIcon;
-        int baselineTopPadding;
+        int baselineTopMargin;
+        int appliedDropdownTopMargin;
         int cardHeight;
-        int reservedHeight;
+        int afterCardSpacing;
         android.view.ViewTreeObserver.OnPreDrawListener layoutObserver;
 
         CardSession(TextView urlBar, String displayBeforeFocus) {
@@ -236,7 +237,11 @@ final class CurrentPageCardFix {
         try {
             session.dropdown = (ViewGroup) dropdown;
             session.suggestionContainer = (FrameLayout) dropdown.getParent();
-            session.baselineTopPadding = dropdown.getPaddingTop();
+            ViewGroup.LayoutParams initialDropdownLp = dropdown.getLayoutParams();
+            session.baselineTopMargin = initialDropdownLp instanceof ViewGroup.MarginLayoutParams
+                    ? ((ViewGroup.MarginLayoutParams) initialDropdownLp).topMargin : 0;
+            session.appliedDropdownTopMargin = session.baselineTopMargin;
+            session.afterCardSpacing = dp(activity, 12);
             final int sideSpacing = NativeOmniboxPageCard.dimension(
                     activity, "omnibox_suggestion_side_spacing_smallest", 8);
             final int nativeRowWidth = Math.max(
@@ -296,18 +301,18 @@ final class CurrentPageCardFix {
                 removeCard(session);
                 return;
             }
-            final int afterCardSpacing = dp(activity, 12);
-            session.reservedHeight = session.cardHeight == 0 ? 0 : session.cardHeight + afterCardSpacing;
+            OmniboxFallbackLayout.Placement placement = OmniboxFallbackLayout.compute(
+                    session.baselineTopMargin,
+                    dropdown.getPaddingTop(),
+                    session.cardHeight,
+                    session.afterCardSpacing);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                     nativeRowWidth, session.cardHeight, Gravity.TOP | Gravity.START);
             lp.leftMargin = sideSpacing;
             lp.rightMargin = sideSpacing;
-            lp.topMargin = dropdown.getTop() + session.baselineTopPadding;
+            lp.topMargin = placement.cardTopMargin();
             session.suggestionContainer.addView(session.card, lp);
-            dropdown.setPaddingRelative(
-                    dropdown.getPaddingStart(),
-                    session.baselineTopPadding + session.reservedHeight,
-                    dropdown.getPaddingEnd(), dropdown.getPaddingBottom());
+            applyLayout(session);
             session.card.setElevation(dp(activity, 1));
             session.card.bringToFront();
             // Start async favicon work after the actual row is attached.
@@ -317,11 +322,10 @@ final class CurrentPageCardFix {
                 requestPageFavicon(session, activity, page, session.pageIcon);
             }
 
-            // Chrome can update OmniboxAlignment.paddingTop after the first
-            // suggestion list has been shown (IME and bottom/top toolbar
-            // transitions). Reapply the row inset when Chromium replaces
-            // RecyclerView's padding, and follow its measured dropdown top.
-            // No native suggestion adapter or scroll position is modified.
+            // Keep the fallback header aligned with Chrome's own dropdown paddingTop
+            // (which Chrome updates on IME and top/bottom toolbar transitions) while
+            // positioning the RecyclerView below the header via topMargin so Chrome
+            // cannot overwrite our inset and scrolled items cannot overlap the header.
             session.layoutObserver = () -> {
                 if (session.card == null || session.dropdown == null
                         || !session.urlBar.hasFocus()) return true;
@@ -344,29 +348,7 @@ final class CurrentPageCardFix {
                     session.urlBar.post(() -> tryShow(session, 0));
                     return true;
                 }
-                int actualPadding = session.dropdown.getPaddingTop();
-                int expectedPadding = session.baselineTopPadding + session.reservedHeight;
-                if (actualPadding != expectedPadding
-                        && actualPadding < session.reservedHeight) {
-                    session.baselineTopPadding = actualPadding;
-                    session.dropdown.setPaddingRelative(
-                            session.dropdown.getPaddingStart(),
-                            actualPadding + session.reservedHeight,
-                            session.dropdown.getPaddingEnd(),
-                            session.dropdown.getPaddingBottom());
-                }
-                ViewGroup.LayoutParams base = session.card.getLayoutParams();
-                if (base instanceof FrameLayout.LayoutParams) {
-                    FrameLayout.LayoutParams layout =
-                            (FrameLayout.LayoutParams) base;
-                    int wantedTop = session.dropdown.getTop()
-                            + session.baselineTopPadding;
-                    if (layout.topMargin != wantedTop) {
-                        layout.topMargin = wantedTop;
-                        session.card.setLayoutParams(layout);
-                    }
-                }
-                return true;
+                return !applyLayout(session);
             };
             session.dropdown.getViewTreeObserver()
                     .addOnPreDrawListener(session.layoutObserver);
@@ -389,21 +371,44 @@ final class CurrentPageCardFix {
         }
     }
 
+    private static boolean applyLayout(CardSession session) {
+        if (session.card == null || session.dropdown == null) return false;
+        ViewGroup.LayoutParams dropdownBase = session.dropdown.getLayoutParams();
+        if (!(dropdownBase instanceof ViewGroup.MarginLayoutParams dropdownLp)) return false;
+        if (dropdownLp.topMargin != session.appliedDropdownTopMargin) {
+            session.baselineTopMargin = dropdownLp.topMargin;
+        }
+        OmniboxFallbackLayout.Placement placement = OmniboxFallbackLayout.compute(
+                session.baselineTopMargin,
+                session.dropdown.getPaddingTop(),
+                session.cardHeight,
+                session.afterCardSpacing);
+        boolean changed = false;
+        ViewGroup.LayoutParams cardBase = session.card.getLayoutParams();
+        if (cardBase instanceof FrameLayout.LayoutParams cardLp) {
+            if (cardLp.topMargin != placement.cardTopMargin()
+                    || cardLp.height != session.cardHeight) {
+                cardLp.topMargin = placement.cardTopMargin();
+                cardLp.height = session.cardHeight;
+                session.card.setLayoutParams(cardLp);
+                changed = true;
+            }
+        }
+        if (dropdownLp.topMargin != placement.dropdownTopMargin()) {
+            dropdownLp.topMargin = placement.dropdownTopMargin();
+            session.appliedDropdownTopMargin = placement.dropdownTopMargin();
+            session.dropdown.setLayoutParams(dropdownLp);
+            changed = true;
+        }
+        return changed;
+    }
+
     private static void resizeCard(CardSession session,Activity activity,int width) {
         if(session.card==null || session.dropdown==null || !session.urlBar.hasFocus())return;
         session.card.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
-        int height=session.card.getMeasuredHeight();
-        int actual=session.dropdown.getPaddingTop();
-        if(actual != session.baselineTopPadding+session.reservedHeight && actual<session.reservedHeight)
-            session.baselineTopPadding=actual;
-        session.cardHeight=height;
-        session.reservedHeight=height==0?0:height+dp(activity,12);
-        ViewGroup.LayoutParams lp=session.card.getLayoutParams();
-        if(lp!=null){lp.height=height;session.card.setLayoutParams(lp);}
-        session.dropdown.setPaddingRelative(session.dropdown.getPaddingStart(),
-                session.baselineTopPadding+session.reservedHeight,
-                session.dropdown.getPaddingEnd(),session.dropdown.getPaddingBottom());
+        session.cardHeight = session.card.getMeasuredHeight();
+        applyLayout(session);
     }
 
     private static LinearLayout buildCard(Activity activity, CardSession session, Page page) {
@@ -785,14 +790,12 @@ final class CurrentPageCardFix {
                         .removeOnPreDrawListener(session.layoutObserver);
             }
             session.layoutObserver = null;
-            if (session.dropdown != null && session.card != null) {
-                ViewGroup list = session.dropdown;
-                int expected = session.baselineTopPadding + session.reservedHeight;
-                if (list.getPaddingTop() == expected) {
-                    list.setPaddingRelative(list.getPaddingStart(),
-                            session.baselineTopPadding,
-                            list.getPaddingEnd(), list.getPaddingBottom());
-                }
+            if (session.dropdown != null
+                    && session.dropdown.getLayoutParams() instanceof ViewGroup.MarginLayoutParams lp
+                    && lp.topMargin == session.appliedDropdownTopMargin
+                    && lp.topMargin != session.baselineTopMargin) {
+                lp.topMargin = session.baselineTopMargin;
+                session.dropdown.setLayoutParams(lp);
             }
             if (session.card != null && session.card.getParent() instanceof ViewGroup) {
                 ((ViewGroup) session.card.getParent()).removeView(session.card);
@@ -806,8 +809,10 @@ final class CurrentPageCardFix {
         session.mostVisited = null;
         session.dropdown = null;
         session.suggestionContainer = null;
+        session.baselineTopMargin = 0;
+        session.appliedDropdownTopMargin = 0;
         session.cardHeight = 0;
-        session.reservedHeight = 0;
+        session.afterCardSpacing = 0;
     }
 
     private static int themeColor(Context context, int attribute, int fallback) {
