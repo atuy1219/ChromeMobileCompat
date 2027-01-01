@@ -174,9 +174,20 @@ final class PhoneCompatibility {
             handles.add(XposedBridge.hookMethod(create, new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     Object params = param.getResult();
-                    if (param.getThrowable() == null && params != null
-                            && TouchContextMenuFilter.shouldSuppress(param.args, emptyGurlFactory)) {
+                    if (param.getThrowable() != null || params == null) return;
+                    if (TouchContextMenuFilter.shouldSuppress(param.args, emptyGurlFactory)) {
                         touch.put(params, Boolean.TRUE);
+                    } else if (param.args != null && param.args.length >= 18
+                            && Integer.valueOf(TouchContextMenuFilter.MEDIA_TYPE_CANVAS).equals(param.args[2])) {
+                        boolean linkEmpty = false;
+                        try {
+                            Object empty = emptyGurlFactory.invoke(null);
+                            linkEmpty = empty != null && empty.equals(param.args[5]);
+                        } catch (Throwable ignored) {}
+                        XposedBridge.log("Touch context menu: canvas preserved source=" + param.args[15]
+                                + " linkEmpty=" + linkEmpty
+                                + " highlight=" + param.args[16]
+                                + " interestFor=" + param.args[17]);
                     }
                 }
             }));

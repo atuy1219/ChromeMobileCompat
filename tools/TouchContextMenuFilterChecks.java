@@ -65,13 +65,19 @@ public final class TouchContextMenuFilterChecks {
     public static void main(String[] ignored) throws Exception {
         Method emptyGurl = TouchContextMenuFilter.resolveEmptyGurlMethod(FakeGurl.class);
 
-        // Empty space finger long-press / long-tap must be suppressed.
+        // Empty space finger long-press / long-tap / touch / drag-end (kNone) must be suppressed.
         check(TouchContextMenuFilter.shouldSuppress(
                 args(0, FakeGurl.emptyGURL(), 5, false, false), emptyGurl),
                 "empty space LONG_PRESS suppressed");
         check(TouchContextMenuFilter.shouldSuppress(
                 args(0, new FakeGurl(""), 6, false, false), emptyGurl),
                 "empty space LONG_TAP with distinct empty GURL instance suppressed");
+        check(TouchContextMenuFilter.shouldSuppress(
+                args(0, FakeGurl.emptyGURL(), 3, false, false), emptyGurl),
+                "empty space TOUCH suppressed");
+        check(TouchContextMenuFilter.shouldSuppress(
+                args(0, FakeGurl.emptyGURL(), 0, false, false), emptyGurl),
+                "empty space NONE (TouchDragEnd/TwoFingerTap) suppressed");
 
         // Links (http, mailto, hash, etc.) must NOT be suppressed.
         check(!TouchContextMenuFilter.shouldSuppress(
@@ -81,14 +87,16 @@ public final class TouchContextMenuFilterChecks {
                 args(0, new FakeGurl("mailto:user@example.com"), 6, false, false), emptyGurl),
                 "mailto link LONG_TAP preserved");
 
-        // Unlinked canvas finger long-press / long-tap must also be suppressed (Chromium omits native
-        // canvas items on touch, so only extension/DevTools items would otherwise pop up).
-        check(TouchContextMenuFilter.shouldSuppress(
-                args(4, FakeGurl.emptyGURL(), 5, false, false), emptyGurl),
-                "unlinked canvas LONG_PRESS suppressed");
+        // Unlinked canvas touch menus (long-press, long-tap, touch, TouchDragEnd/TwoFingerTap kNone)
+        // must also be suppressed (Chromium omits native canvas items outside mouse/keyboard).
+        for (int source : new int[]{0, 3, 5, 6}) {
+            check(TouchContextMenuFilter.shouldSuppress(
+                    args(4, FakeGurl.emptyGURL(), source, false, false), emptyGurl),
+                    "unlinked canvas sourceType=" + source + " suppressed");
+        }
         check(TouchContextMenuFilter.shouldSuppress(
                 args(4, new FakeGurl(""), 6, false, false), emptyGurl),
-                "unlinked canvas LONG_TAP suppressed");
+                "unlinked canvas LONG_TAP with distinct empty GURL suppressed");
 
         // Linked canvas must NOT be suppressed.
         check(!TouchContextMenuFilter.shouldSuppress(
@@ -100,6 +108,9 @@ public final class TouchContextMenuFilterChecks {
             check(!TouchContextMenuFilter.shouldSuppress(
                     args(mediaType, FakeGurl.emptyGURL(), 5, false, false), emptyGurl),
                     "mediaType=" + mediaType + " preserved");
+            check(!TouchContextMenuFilter.shouldSuppress(
+                    args(mediaType, FakeGurl.emptyGURL(), 0, false, false), emptyGurl),
+                    "mediaType=" + mediaType + " sourceType=0 preserved");
         }
         check(!TouchContextMenuFilter.shouldSuppress(
                 args(1, new FakeGurl("https://example.com/img-link"), 5, false, false), emptyGurl),
@@ -113,8 +124,8 @@ public final class TouchContextMenuFilterChecks {
                 args(0, FakeGurl.emptyGURL(), 5, false, true), emptyGurl),
                 "interestfor element preserved");
 
-        // Non-finger sources (mouse right-click, keyboard, stylus) must NOT be suppressed even on empty space or canvas.
-        for (int source : new int[]{0, 1, 2, 3, 4, 7, 8, 9, 10}) {
+        // Mouse right-click, keyboard, stylus, and selection-handle sources must NOT be suppressed.
+        for (int source : new int[]{1, 2, 4, 7, 8, 9, 10}) {
             check(!TouchContextMenuFilter.shouldSuppress(
                     args(0, FakeGurl.emptyGURL(), source, false, false), emptyGurl),
                     "empty space sourceType=" + source + " preserved");

@@ -20,7 +20,7 @@ LSPosed compatibility module for using Desktop Chrome on Android phones with mob
 ## 0.6.1-devtools (test only)
 
 - For Chrome Desktop 160, enable its own **More tools → Developer tools** on phone-sized displays. The tablet override applies only while evaluating DevTools. The Chromium frontend feature and native DevTools policy still apply. No remote debugging port is opened.
-- Open **ChromeMobileCompat** from the launcher or the Xposed manager. The optional long-press switch suppresses only the empty-space and unlinked `<canvas>` web page context menus from a finger long press (Mojom `kLongPress` / `kLongTap` when `mediaType` is `kNone` or `kCanvas`, `linkUrl` is empty, and not opened from a highlight or `interestfor` element), leaving links, images, videos, highlights, text selection, right-click, keyboard and stylus menus alone. Both switches are persisted through the libxposed service. Force-stop Chrome after changing them.
+- Open **ChromeMobileCompat** from the launcher or the Xposed manager. The optional long-press switch suppresses only the empty-space and unlinked `<canvas>` web page context menus from touch gestures (Mojom `kLongPress` / `kLongTap` / `kTouch` / `kNone` from touch-drag-end or two-finger tap when `mediaType` is `kNone` or `kCanvas`, `linkUrl` is empty, and not opened from a highlight or `interestfor` element), leaving links, images, videos, highlights, text selection, right-click, keyboard and stylus menus alone. Both switches are persisted through the libxposed service. Force-stop Chrome after changing them.
 - Real device testing remains required for UI presentation, launcher/service integration on Vector, and the front end itself.
 
 ## 0.6.0-fingerprints (test only)
