@@ -87,24 +87,24 @@ public final class TouchContextMenuFilterChecks {
                 args(0, new FakeGurl("mailto:user@example.com"), 6, false, false), emptyGurl),
                 "mailto link LONG_TAP preserved");
 
-        // Unlinked canvas touch menus (long-press, long-tap, touch, TouchDragEnd/TwoFingerTap kNone)
-        // must also be suppressed (Chromium omits native canvas items outside mouse/keyboard).
-        for (int source : new int[]{0, 3, 5, 6}) {
-            check(TouchContextMenuFilter.shouldSuppress(
-                    args(4, FakeGurl.emptyGURL(), source, false, false), emptyGurl),
-                    "unlinked canvas sourceType=" + source + " suppressed");
+        // Unlinked canvas, audio, and plugin touch menus (long-press, long-tap, touch, kNone)
+        // must also be suppressed (Chromium omits native Android items for these on touch).
+        for (int mediaType : new int[]{3, 4, 6}) {
+            for (int source : new int[]{0, 3, 5, 6}) {
+                check(TouchContextMenuFilter.shouldSuppress(
+                        args(mediaType, FakeGurl.emptyGURL(), source, false, false), emptyGurl),
+                        "unlinked mediaType=" + mediaType + " sourceType=" + source + " suppressed");
+            }
+            check(!TouchContextMenuFilter.shouldSuppress(
+                    args(mediaType, new FakeGurl("https://example.com/linked-media"), 5, false, false), emptyGurl),
+                    "linked mediaType=" + mediaType + " preserved");
         }
         check(TouchContextMenuFilter.shouldSuppress(
                 args(4, new FakeGurl(""), 6, false, false), emptyGurl),
                 "unlinked canvas LONG_TAP with distinct empty GURL suppressed");
 
-        // Linked canvas must NOT be suppressed.
-        check(!TouchContextMenuFilter.shouldSuppress(
-                args(4, new FakeGurl("https://example.com/canvas-link"), 5, false, false), emptyGurl),
-                "linked canvas preserved");
-
-        // Non-canvas media targets (image, video, audio, file, plugin) must NOT be suppressed.
-        for (int mediaType : new int[]{1, 2, 3, 5, 6}) {
+        // Image, video, and file media targets must NOT be suppressed.
+        for (int mediaType : new int[]{1, 2, 5}) {
             check(!TouchContextMenuFilter.shouldSuppress(
                     args(mediaType, FakeGurl.emptyGURL(), 5, false, false), emptyGurl),
                     "mediaType=" + mediaType + " preserved");
@@ -126,12 +126,11 @@ public final class TouchContextMenuFilterChecks {
 
         // Mouse right-click, keyboard, stylus, and selection-handle sources must NOT be suppressed.
         for (int source : new int[]{1, 2, 4, 7, 8, 9, 10}) {
-            check(!TouchContextMenuFilter.shouldSuppress(
-                    args(0, FakeGurl.emptyGURL(), source, false, false), emptyGurl),
-                    "empty space sourceType=" + source + " preserved");
-            check(!TouchContextMenuFilter.shouldSuppress(
-                    args(4, FakeGurl.emptyGURL(), source, false, false), emptyGurl),
-                    "canvas sourceType=" + source + " preserved");
+            for (int mediaType : new int[]{0, 3, 4, 6}) {
+                check(!TouchContextMenuFilter.shouldSuppress(
+                        args(mediaType, FakeGurl.emptyGURL(), source, false, false), emptyGurl),
+                        "mediaType=" + mediaType + " sourceType=" + source + " preserved");
+            }
         }
 
         // Fail-closed behavior on malformed inputs or failing GURL factory.
